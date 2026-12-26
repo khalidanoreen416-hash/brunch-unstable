@@ -19,16 +19,17 @@ jobs:
       - name: Install dependencies
         run: |
           yes | DEBIAN_FRONTEND=noninteractive sudo apt update
-          #yes | DEBIAN_FRONTEND=noninteractive sudo apt dist-upgrade
           yes | DEBIAN_FRONTEND=noninteractive sudo apt install gcc-12 g++-12 git fakeroot build-essential ncurses-dev xz-utils libssl-dev bc flex libelf-dev bison sbsigntool
           sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-12 110 --slave /usr/bin/g++ g++ /usr/bin/g++-12 --slave /usr/bin/gcov gcov /usr/bin/gcov-12
       - name: Checkout Brunch source code
         uses: actions/checkout@v7
       - name: Download kernels and apply patches
-        run: ./prepare_kernels.sh
+        run: |
+          ./prepare_kernels.sh
+          find ./kernels -mindepth 1 -maxdepth 1 ! -name '6.6' -exec rm -rf {} +
       - name: Define kernels matrix
         id: kernels
-        run: echo "matrix=$(echo [\"$(ls -d ./kernels/*  | cut -f3 -d'/' | sed -Ez '$ s/\n+$//' | sed -z 's#\n#","#g')\"])" >> $GITHUB_OUTPUT
+        run: echo "matrix=[\"6.6\"]" >> $GITHUB_OUTPUT
       - name: Compress kernels source files
         run: tar zcf /tmp/kernels-source.tar.gz kernels
       - name: Upload kernels source
@@ -48,8 +49,7 @@ jobs:
       - name: Install dependencies
         run: |
           yes | DEBIAN_FRONTEND=noninteractive sudo apt update
-          #yes | DEBIAN_FRONTEND=noninteractive sudo apt dist-upgrade
-          yes | DEBIAN_FRONTEND=noninteractive sudo apt install gcc-12 g++-12 git fakeroot build-essential ncurses-dev xz-utils libssl-dev bc flex libelf-dev bison sbsigntool
+          yes | DEBIAN_FRONTEND=noninteractive sudo apt install gcc-12 g++-12 git fakeroot build-essential ncurses-dev xz-utils libssl-dev bc flex libelf-dev bison sbsigntool openssl
           sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-12 110 --slave /usr/bin/g++ g++ /usr/bin/g++-12 --slave /usr/bin/gcov gcov /usr/bin/gcov-12
       - name: Checkout Brunch source code
         uses: actions/checkout@v7
@@ -62,19 +62,15 @@ jobs:
         run: |
           tar -zxf /tmp/kernels-source.tar.gz
           rm -f /tmp/kernels-source.tar.gz
-      - name: Install Secure Boot certificate
-        env:
-          BRUNCH_PRIV: ${{ secrets.BRUNCH_PRIV }}
-          BRUNCH_PEM: ${{ secrets.BRUNCH_PEM }}
+      - name: Generate temporary signing certificate
         run: |
           sudo ln -s $RUNNER_TEMP /persist
-          mkdir /persist/keys
-          echo "$BRUNCH_PRIV" | base64 -d > /persist/keys/brunch.priv
-          echo "$BRUNCH_PEM" | base64 -d > /persist/keys/brunch.pem
+          mkdir -p /persist/keys
+          openssl req -new -x509 -newkey rsa:2048 -keyout /persist/keys/brunch.priv -outform PEM -out /persist/keys/brunch.pem -nodes -days 3650 -subj "/CN=Custom Brunch/"
       - name: Build kernels
         run: ./build_kernels.sh ${{ matrix.kernel }}
       - name: Clear keys
-        run: rm -r /persist/keys
+        run: rm -rf /persist/keys
       - name: Compress built kernel
         run: tar zcf /tmp/built-kernel-${{ matrix.kernel }}.tar.gz kernels/${{ matrix.kernel }}
       - name: Upload kernels source
@@ -99,7 +95,6 @@ jobs:
       - name: Install dependencies
         run: |
           yes | DEBIAN_FRONTEND=noninteractive sudo apt update
-          #yes | DEBIAN_FRONTEND=noninteractive sudo apt dist-upgrade
           yes | DEBIAN_FRONTEND=noninteractive sudo apt install gcc-12 g++-12 git fakeroot build-essential ncurses-dev xz-utils libssl-dev bc flex libelf-dev bison sbsigntool python3-protobuf rdfind zstd
           sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-12 110 --slave /usr/bin/g++ g++ /usr/bin/g++-12 --slave /usr/bin/gcov gcov /usr/bin/gcov-12
           pip3 install --upgrade google-api-python-client
